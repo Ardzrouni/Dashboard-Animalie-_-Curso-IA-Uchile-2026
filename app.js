@@ -1219,6 +1219,19 @@ async function renderHistorico(container) {
 
 // ---------- ORCHESTRATOR ----------
 async function loadCurrentView(isAuto = false) {
+  // Never destroy/rebuild charts on auto-ticks for secondary tabs (zero flicker across all 6 tabs!)
+  if (isAuto && currentView !== "pulso") {
+    try {
+      const sim = await API.getSimulacion().catch(() => null);
+      if (sim) {
+        document.getElementById("simChip").textContent = `Simulación: ritmo ${sim.ritmo}`;
+      }
+      document.getElementById("lastSync").textContent =
+        `Sync: ${new Date().toLocaleTimeString("es-CL")}`;
+    } catch (_) {}
+    return;
+  }
+
   if (isFetching) return;
   isFetching = true;
   isAutoRefresh = isAuto;
