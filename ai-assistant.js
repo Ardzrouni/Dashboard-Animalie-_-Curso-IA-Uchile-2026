@@ -1,0 +1,351 @@
+// L'Animalier — AI Assistant (Text + Voice) via secure Vercel proxy (/api/chat)
+// Primary model: nvidia/nemotron-3.5-lightning-30b-a3b (fast, low-latency for text & voice)
+
+const AI_CONFIG = {
+  endpoint: "/api/chat",
+};
+
+const AIState = {
+  open: false,
+  busy: false,
+  listening: false,
+  speaking: false,
+  history: [],
+  recognition: null,
+};
+
+function getDashboardSnapshot() {
+  const viewTitle = document.getElementById("viewTitle")?.textContent || "Desconocida";
+  const viewQuestion = document.getElementById("viewQuestion")?.textContent || "";
+  const lastSync = document.getElementById("lastSync")?.textContent || "";
+  const simChip = document.getElementById("simChip")?.textContent || "";
+  const activeCmp = document.querySelector(".cmp-btn.active")?.textContent || "";
+
+  const kpis = Array.from(document.querySelectorAll(".kpi-card")).map((card) => {
+    const label = card.querySelector(".kpi-label")?.innerText.trim() || "";
+    const value = card.querySelector(".kpi-value")?.innerText.trim() || "";
+    const delta = card.querySelector(".kpi-delta-row")?.innerText.trim().replace(/\s+/g, " ") || "";
+    return `- ${label}: ${value} (${delta})`;
+  });
+
+  const alerts = Array.from(document.querySelectorAll(".alert-item")).map((item) => {
+    const t = item.querySelector(".alert-title")?.innerText.trim() || "";
+    const d = item.querySelector(".alert-desc")?.innerText.trim() || "";
+    return `- ${t}: ${d}`;
+  });
+
+  const tableRows = [];
+  document.querySelectorAll("table").forEach((tbl) => {
+    const title = tbl.closest(".card")?.querySelector(".card-title")?.innerText.trim() || "Tabla";
+    const headers = Array.from(tbl.querySelectorAll("thead th")).map((th) => th.innerText.trim());
+    const rows = Array.from(tbl.querySelectorAll("tbody tr"))
+      .slice(0, 6)
+      .map((tr) =>
+        Array.from(tr.querySelectorAll("td"))
+          .map((td) => td.innerText.trim().replace(/\s+/g, " "))
+          .join(" | ")
+      );
+    if (rows.length) {
+      tableRows.push(`[${title}] (${headers.join(" | ")})\n` + rows.map((r) => `  • ${r}`).join("\n"));
+    }
+  });
+
+  return `
+Vista activa: ${viewTitle} ("${viewQuestion}")
+Comparativa seleccionada: ${activeCmp}
+${lastSync} | ${simChip}
+
+KPIs visibles en pantalla:
+${kpis.length ? kpis.join("\n") : "- Sin KPIs cargados"}
+
+Alertas visibles:
+${alerts.length ? alerts.join("\n") : "- Ninguna alerta activa"}
+
+Tablas visibles (extracto):
+${tableRows.length ? tableRows.join("\n\n") : "- Sin tablas"}
+`.trim();
+}
+
+function buildSystemPrompt(mode) {
+  const snapshot = getDashboardSnapshot();
+  const voiceRule =
+    mode === "voice"
+      ? "IMPORTANTE: El usuario habló por voz. Responde en un máximo de 3 a 4 frases cortas, naturales y directas, sin markdown pesado ni símbolos raros, para que suene bien al leerse en voz alta."
+      : "Responde de forma clara, concisa y estructurada (puedes usar viñetas breves y negritas) como Data Analyst senior.";
+
+  return `Eres el Asistente IA de Analítica en Tiempo Real del dashboard e-commerce de L'Animalier (moneda: CLP, Chile).
+Tu rol es ayudar a leer, interpretar y detectar oportunidades o riesgos usando únicamente los datos reales visibles del panel.
+Si el usuario pregunta por un dato que no está en el contexto visible, dilo claramente e indícale en qué pestaña del panel puede verlo (Pulso en Vivo, Embudo y Pagos, Rentabilidad e IA, Logística y Stock, Clientes y Mascotas, Evolución Histórica).
+${voiceRule}
+
+--- CONTEXTO ACTUAL DEL DASHBOARD ---
+${snapshot}
+--- FIN DEL CONTEXTO ---`;
+}
+
+function stripThinking(text) {
+  return (text || "").replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+}
+
+function formatSimpleMarkdown(text) {
+  const safe = text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+  return safe
+    .replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>")
+    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\n/g, "<br>");
+}
+
+function appendMessage(role, text, meta = {}) {
+  const list = document.getElementById("aiMessages");
+  if (!list) return null;
+
+  const wrap = document.createElement("div");
+  wrap.className = `ai-msg ai-msg-${role}`;
+
+  const bubble = document.createElement("div");
+  bubble.className = "ai-bubble";
+  if (role === "assistant") {
+    bubble.innerHTML = formatSimpleMarkdown(text);
+  } else {
+    bubble.textContent = text;
+  }
+
+  if (meta.voice) {
+    const tag = document.createElement("div");
+    tag.className = "ai-msg-meta";
+    tag.innerHTML = `<i data-lucide="mic" style="width:11px;height:11px;"></i> Voz`;
+    wrap.appendChild(tag);
+  }
+
+  wrap.appendChild(bubble);
+  list.appendChild(wrap);
+  list.scrollTop = list.scrollHeight;
+  if (window.lucide) lucide.createIcons();
+  return bubble;
+}
+
+function stopSpeaking() {
+  if ("speechSynthesis" in window) {
+    window.speechSynthesis.cancel();
+  }
+  AIState.speaking = false;
+  const stopBtn = document.getElementById("aiStopVoice");
+  if (stopBtn) stopBtn.hidden = true;
+}
+
+function speakText(text) {
+  if (!("speechSynthesis" in window)) return;
+  stopSpeaking();
+
+  const clean = text
+    .replace(/[*_`#]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  const utter = new SpeechSynthesisUtterance(clean);
+  utter.lang = "es-CL";
+  utter.rate = 1.05;
+
+  const voices = window.speechSynthesis.getVoices();
+  const esVoice =
+    voices.find((v) => v.lang.toLowerCase() === "es-cl") ||
+    voices.find((v) => v.lang.toLowerCase().startsWith("es-"));
+  if (esVoice) utter.voice = esVoice;
+
+  const stopBtn = document.getElementById("aiStopVoice");
+  utter.onstart = () => {
+    AIState.speaking = true;
+    if (stopBtn) stopBtn.hidden = false;
+  };
+  utter.onend = () => {
+    AIState.speaking = false;
+    if (stopBtn) stopBtn.hidden = true;
+  };
+  utter.onerror = () => {
+    AIState.speaking = false;
+    if (stopBtn) stopBtn.hidden = true;
+  };
+
+  window.speechSynthesis.speak(utter);
+}
+
+async function sendToAI(userText, mode = "text") {
+  const prompt = (userText || "").trim();
+  if (!prompt || AIState.busy) return;
+
+  stopSpeaking();
+  AIState.busy = true;
+  updateAIControls();
+
+  appendMessage("user", prompt, { voice: mode === "voice" });
+  const pendingBubble = appendMessage("assistant", "Analizando el panel...");
+  pendingBubble.classList.add("ai-typing");
+
+  const messages = [
+    { role: "system", content: buildSystemPrompt(mode) },
+    ...AIState.history.slice(-6),
+    { role: "user", content: prompt },
+  ];
+
+  try {
+    const res = await fetch(AI_CONFIG.endpoint, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        messages,
+        temperature: 0.4,
+        top_p: 0.9,
+        max_tokens: 1536,
+      }),
+    });
+
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.error || `HTTP ${res.status}`);
+    }
+
+    const data = await res.json();
+    const raw = data?.choices?.[0]?.message?.content || "";
+    const answer = stripThinking(raw) || "No recibí contenido del modelo. Intenta reformular la pregunta.";
+
+    pendingBubble.classList.remove("ai-typing");
+    pendingBubble.innerHTML = formatSimpleMarkdown(answer);
+
+    AIState.history.push({ role: "user", content: prompt });
+    AIState.history.push({ role: "assistant", content: answer });
+
+    if (mode === "voice") {
+      speakText(answer);
+    }
+  } catch (err) {
+    console.error("AI Error:", err);
+    pendingBubble.classList.remove("ai-typing");
+    const isCorsOrNet = err.name === "TypeError" && /fetch/i.test(err.message);
+    const helpMsg = isCorsOrNet
+      ? "No se pudo conectar directamente desde el navegador (posible bloqueo **CORS** de `integrate.api.nvidia.com` o falta de red). Para producción u operación estable en navegador se recomienda un pequeño proxy backend (p. ej. Vercel Function)."
+      : `Error al consultar el modelo: \`${err.message}\``;
+    pendingBubble.innerHTML = formatSimpleMarkdown(helpMsg);
+  } finally {
+    AIState.busy = false;
+    updateAIControls();
+    const list = document.getElementById("aiMessages");
+    if (list) list.scrollTop = list.scrollHeight;
+  }
+}
+
+function updateAIControls() {
+  const sendBtn = document.getElementById("aiSendBtn");
+  const micBtn = document.getElementById("aiMicBtn");
+  const input = document.getElementById("aiInput");
+  const status = document.getElementById("aiStatusText");
+
+  if (sendBtn) sendBtn.disabled = AIState.busy;
+  if (input) input.disabled = AIState.busy;
+  if (micBtn) {
+    micBtn.classList.toggle("listening", AIState.listening);
+    micBtn.title = AIState.listening ? "Detener micrófono" : "Hablar por voz";
+  }
+  if (status) {
+    if (AIState.listening) status.textContent = "Escuchando... habla ahora";
+    else if (AIState.busy) status.textContent = "Pensando con Nemotron...";
+    else status.textContent = "Texto → texto · Voz → voz";
+  }
+}
+
+function toggleVoiceInput() {
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRec) {
+    appendMessage("assistant", "Tu navegador no soporta reconocimiento de voz (usa Chrome o Edge).");
+    return;
+  }
+
+  if (AIState.listening && AIState.recognition) {
+    AIState.recognition.stop();
+    return;
+  }
+
+  stopSpeaking();
+  const rec = new SpeechRec();
+  rec.lang = "es-CL";
+  rec.interimResults = false;
+  rec.maxAlternatives = 1;
+  AIState.recognition = rec;
+
+  rec.onstart = () => {
+    AIState.listening = true;
+    updateAIControls();
+  };
+
+  rec.onresult = (event) => {
+    const transcript = event.results?.[0]?.[0]?.transcript || "";
+    if (transcript.trim()) {
+      sendToAI(transcript, "voice");
+    }
+  };
+
+  rec.onerror = (event) => {
+    console.warn("Speech error:", event.error);
+    AIState.listening = false;
+    updateAIControls();
+    if (event.error !== "no-speech" && event.error !== "aborted") {
+      appendMessage("assistant", `No pude capturar el audio (${event.error}). Verifica el permiso del micrófono.`);
+    }
+  };
+
+  rec.onend = () => {
+    AIState.listening = false;
+    updateAIControls();
+  };
+
+  rec.start();
+}
+
+function toggleAIDrawer(forceState) {
+  AIState.open = typeof forceState === "boolean" ? forceState : !AIState.open;
+  const drawer = document.getElementById("aiDrawer");
+  const fab = document.getElementById("aiFab");
+  if (drawer) drawer.classList.toggle("open", AIState.open);
+  if (fab) fab.classList.toggle("hidden", AIState.open);
+  if (AIState.open) {
+    setTimeout(() => document.getElementById("aiInput")?.focus(), 180);
+  }
+}
+
+function initAIAssistant() {
+  const fab = document.getElementById("aiFab");
+  const closeBtn = document.getElementById("aiCloseBtn");
+  const form = document.getElementById("aiForm");
+  const input = document.getElementById("aiInput");
+  const micBtn = document.getElementById("aiMicBtn");
+  const stopVoiceBtn = document.getElementById("aiStopVoice");
+  const chips = document.getElementById("aiQuickChips");
+
+  fab?.addEventListener("click", () => toggleAIDrawer(true));
+  closeBtn?.addEventListener("click", () => {
+    stopSpeaking();
+    toggleAIDrawer(false);
+  });
+  micBtn?.addEventListener("click", toggleVoiceInput);
+  stopVoiceBtn?.addEventListener("click", stopSpeaking);
+
+  form?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const val = input.value;
+    input.value = "";
+    sendToAI(val, "text");
+  });
+
+  chips?.addEventListener("click", (e) => {
+    const btn = e.target.closest(".ai-chip");
+    if (btn) sendToAI(btn.dataset.prompt || btn.textContent, "text");
+  });
+
+  if (window.lucide) lucide.createIcons();
+}
+
+document.addEventListener("DOMContentLoaded", initAIAssistant);
