@@ -3,8 +3,8 @@
 
 const ENDPOINT = "https://integrate.api.nvidia.com/v1/chat/completions";
 const MODELS = [
+  "nvidia/nemotron-3.5-bolt-e4b",
   "nvidia/nemotron-3.5-lightning-30b-a3b",
-  "nvidia/nemotron-3-ultra-550b-a55b",
 ];
 
 export default async function handler(req, res) {
@@ -17,7 +17,7 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: "Falta configurar NVIDIA_API_KEY en Vercel." });
   }
 
-  const { messages, temperature = 0.4, top_p = 0.9, max_tokens = 1536 } = req.body || {};
+  const { messages, temperature = 0.3, top_p = 0.9, max_tokens = 768 } = req.body || {};
   if (!Array.isArray(messages) || messages.length === 0) {
     return res.status(400).json({ error: "Se requiere el arreglo 'messages'." });
   }
@@ -40,6 +40,7 @@ export default async function handler(req, res) {
           top_p,
           max_tokens,
           stream: false,
+          chat_template_kwargs: { enable_thinking: false },
         }),
       });
 
