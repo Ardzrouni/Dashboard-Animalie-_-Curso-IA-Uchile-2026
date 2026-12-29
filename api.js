@@ -1,7 +1,15 @@
-// L'Animalier — Read-only Supabase/PostgREST data layer
-const DB_URL = "https://db.lanimalier.cl/rest/v1";
+// L'Animalier — Read-only Supabase/PostgREST + Realtime WebSocket layer
+const SUPABASE_ORIGIN = "https://db.lanimalier.cl";
+const DB_URL = `${SUPABASE_ORIGIN}/rest/v1`;
 const DB_KEY =
   "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxhbmltYWxpZXIiLCJyb2xlIjoiYW5vbiIsImlhdCI6MTc4Njc1NDcyMSwiZXhwIjoyMTAyMTE0NzIxfQ.17qeMGwPJ7KVKgiU__fYEk1UzGhqdLrBZtQ2cUeY1EU";
+
+const supabaseClient =
+  window.supabase && window.supabase.createClient
+    ? window.supabase.createClient(SUPABASE_ORIGIN, DB_KEY, {
+        realtime: { params: { eventsPerSecond: 10 } },
+      })
+    : null;
 
 const BASE_HEADERS = {
   apikey: DB_KEY,
