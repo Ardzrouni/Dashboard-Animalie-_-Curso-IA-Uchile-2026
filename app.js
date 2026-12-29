@@ -891,6 +891,14 @@ async function renderClientes(container) {
   const espEntries = Object.entries(espMap).sort((a, b) => b[1] - a[1]);
 
   container.innerHTML = `
+    <div class="pets-banner">
+      <img src="assets/pets-banner.jpg" alt="Mascotas L'Animalier" />
+      <div class="pets-banner-overlay">
+        <div class="pets-banner-title">Comunidad L'Animalier</div>
+        <div class="pets-banner-sub">${fmtNum(mascotas.length)} mascotas en muestra · Ticket promedio ${fmtCLP(avgTicket)} · Satisfacción ${avgStars.toFixed(2)} ★</div>
+      </div>
+    </div>
+
     <div class="kpi-row">
       <div class="kpi-card">
         <div class="kpi-label"><span>Ticket Prom. Cliente</span></div>
