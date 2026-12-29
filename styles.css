@@ -737,40 +737,61 @@ tr:hover td {
   .ai-drawer { width: calc(100vw - 24px); right: 12px; bottom: 12px; height: 72vh; }
 }
 
-/* ---------- AI Assistant Widget ---------- */
+/* ---------- Nube AI Assistant Cloud Button & Widget ---------- */
 .ai-fab {
   position: fixed;
-  right: 22px;
-  bottom: 22px;
+  right: 20px;
+  bottom: 18px;
   z-index: 900;
+  width: 162px;
+  height: 90px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: #fff;
+  font-size: 0.92rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  filter: drop-shadow(0 12px 24px rgba(15, 23, 42, 0.3));
+  transition: transform 0.18s ease, opacity 0.2s ease, filter 0.18s ease;
+}
+
+.ai-fab .cloud-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.ai-fab-content {
+  position: relative;
+  z-index: 1;
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 11px 16px;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  margin-top: 14px;
   color: #fff;
-  font-size: 0.84rem;
-  font-weight: 600;
-  cursor: pointer;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
-  transition: transform 0.15s ease, opacity 0.2s ease;
 }
 
 .ai-fab:hover {
-  transform: translateY(-2px);
+  transform: translateY(-3px) scale(1.03);
+  filter: drop-shadow(0 16px 28px rgba(15, 23, 42, 0.36));
 }
 
 .ai-fab.hidden {
   opacity: 0;
   pointer-events: none;
-  transform: scale(0.92);
+  transform: scale(0.9);
 }
 
-.ai-fab svg {
-  width: 16px;
-  height: 16px;
+.ai-fab-content svg {
+  width: 26px;
+  height: 26px;
+  stroke-width: 2.2;
 }
 
 .ai-drawer {
@@ -817,9 +838,9 @@ tr:hover td {
 }
 
 .ai-avatar {
-  width: 32px;
-  height: 32px;
-  border-radius: 10px;
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
   background: linear-gradient(135deg, var(--accent), var(--accent-2));
   color: #fff;
   display: grid;
@@ -827,8 +848,8 @@ tr:hover td {
 }
 
 .ai-avatar svg {
-  width: 16px;
-  height: 16px;
+  width: 22px;
+  height: 22px;
 }
 
 .ai-title {
