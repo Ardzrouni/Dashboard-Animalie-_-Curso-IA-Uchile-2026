@@ -31,6 +31,11 @@ let currentView = "pulso";
 let compareMode = "dod"; // "dod" (Hoy vs. Ayer) | "wow" (7d vs. 7d ant.)
 let charts = [];
 let refreshTimer = null;
+let rtChannel = null;
+let rtDebounce = null;
+let isAutoRefresh = false;
+let isFetching = false;
+let rtConnected = false;
 
 // Formatting helpers
 const fmtCLP = (n) =>
@@ -76,7 +81,7 @@ function makeChart(canvas, config) {
   config.options = config.options || {};
   config.options.responsive = true;
   config.options.maintainAspectRatio = false;
-  config.options.animation = { duration: 350 };
+  config.options.animation = isAutoRefresh ? false : { duration: 220 };
   if (config.type !== "doughnut" && config.type !== "pie") {
     config.options.scales = config.options.scales || {};
     if (config.options.scales.x !== false) {
@@ -127,7 +132,7 @@ function makeSparkline(id, values, colorVar = "--accent") {
     options: {
       responsive: true,
       maintainAspectRatio: false,
-      animation: { duration: 250 },
+      animation: isAutoRefresh ? false : { duration: 180 },
       plugins: { legend: { display: false }, tooltip: { enabled: false } },
       scales: { x: { display: false }, y: { display: false } },
     },
@@ -259,7 +264,7 @@ async function renderPulso(container) {
       <div class="card">
         <div class="card-head">
           <div class="card-title"><i data-lucide="activity"></i>Flujo de Ingresos y Pedidos (Ventana Reciente)</div>
-          <span class="card-sub">Actualización throttled cada 15s</span>
+          <span class="card-sub">Streaming en vivo (WebSocket + sync rápido)</span>
         </div>
         <div class="chart-box"><canvas id="chPulsoFlow"></canvas></div>
       </div>
@@ -1110,7 +1115,11 @@ async function renderHistorico(container) {
 
 // ---------- ORCHESTRATOR ----------
 async function loadCurrentView(isAuto = false) {
+  if (isFetching) return;
+  isFetching = true;
+  isAutoRefresh = isAuto;
   const container = document.getElementById("viewContent");
+  const prevScroll = window.scrollY;
   if (!isAuto) {
     setLiveState("loading", "Sincronizando...");
   }
@@ -1129,21 +1138,70 @@ async function loadCurrentView(isAuto = false) {
     else if (currentView === "historico") await renderHistorico(container);
 
     if (window.lucide) lucide.createIcons();
-    setLiveState("live", "En vivo");
+    if (isAuto) window.scrollTo({ top: prevScroll, behavior: "instant" });
+    setLiveState("live", rtConnected ? "Realtime WS" : "En vivo");
     document.getElementById("lastSync").textContent =
-      `Última sincronización: ${new Date().toLocaleTimeString("es-CL")}`;
+      `Sync: ${new Date().toLocaleTimeString("es-CL")}`;
   } catch (err) {
     console.error(err);
     setLiveState("offline", "Reconectando...");
-    container.innerHTML = `
-      <div class="alert-item crit">
-        <div class="alert-icon"><i data-lucide="wifi-off"></i></div>
-        <div>
-          <div class="alert-title">No se pudo conectar a la BBDD en este intento</div>
-          <div class="alert-desc">${err.message}. Reintentando automáticamente en 15s o pulsa el botón de actualizar.</div>
-        </div>
-      </div>`;
-    if (window.lucide) lucide.createIcons();
+    if (!isAuto) {
+      container.innerHTML = `
+        <div class="alert-item crit">
+          <div class="alert-icon"><i data-lucide="wifi-off"></i></div>
+          <div>
+            <div class="alert-title">No se pudo conectar a la BBDD en este intento</div>
+            <div class="alert-desc">${err.message}. Reintentando automáticamente...</div>
+          </div>
+        </div>`;
+      if (window.lucide) lucide.createIcons();
+    }
+  } finally {
+    isFetching = false;
+  }
+}
+
+function scheduleRealtimeRefresh() {
+  if (rtDebounce) return;
+  rtDebounce = setTimeout(() => {
+    rtDebounce = null;
+    loadCurrentView(true);
+  }, 350);
+}
+
+function initRealtimeSubscription() {
+  if (!supabaseClient) return;
+  try {
+    const tables = [
+      "ventas",
+      "pagos",
+      "despachos",
+      "devoluciones",
+      "atencion_cliente",
+      "resenas",
+      "simulacion",
+    ];
+    let ch = supabaseClient.channel("lanimalier-realtime-all");
+    tables.forEach((table) => {
+      ch = ch.on(
+        "postgres_changes",
+        { event: "*", schema: "public", table },
+        () => scheduleRealtimeRefresh()
+      );
+    });
+    ch.subscribe((status) => {
+      rtConnected = status === "SUBSCRIBED";
+      const footer = document.getElementById("rtFooterLabel");
+      if (rtConnected) {
+        setLiveState("live", "Realtime WS");
+        if (footer) footer.textContent = "WebSocket Realtime activo · Fallback 3s";
+      } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+        if (footer) footer.textContent = "Sincronización rápida cada 3s";
+      }
+    });
+    rtChannel = ch;
+  } catch (err) {
+    console.warn("Realtime WS no disponible, usando polling 3s:", err);
   }
 }
 
@@ -1199,6 +1257,7 @@ document.addEventListener("DOMContentLoaded", () => {
   if (window.lucide) lucide.createIcons();
   loadCurrentView();
 
-  // Calm real-time polling every 15 seconds
-  refreshTimer = setInterval(() => loadCurrentView(true), 15000);
+  // True low-latency Realtime via Supabase WebSocket + 3s fast fallback poll
+  initRealtimeSubscription();
+  refreshTimer = setInterval(() => loadCurrentView(true), 3000);
 });
