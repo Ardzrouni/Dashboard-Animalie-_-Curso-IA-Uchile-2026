@@ -70,20 +70,18 @@ ${tableRows.length ? tableRows.join("\n\n") : "- Sin tablas"}
 }
 
 function buildSystemPrompt(mode) {
-  const snapshot = getDashboardSnapshot();
+  const viewTitle = document.getElementById("viewTitle")?.textContent || "Pulso en Vivo";
   const voiceRule =
     mode === "voice"
-      ? "IMPORTANTE: El usuario habló por voz. Responde en un máximo de 3 a 4 frases cortas, naturales y directas, sin markdown pesado ni símbolos raros, para que suene bien al leerse en voz alta."
-      : "Responde de forma clara, concisa y estructurada (puedes usar viñetas breves y negritas) como Data Analyst senior.";
+      ? "IMPORTANTE: El usuario habló por voz. Responde en un máximo de 3 frases cortas, naturales y directas, sin markdown ni símbolos raros, para que suene perfecto al leerse en voz alta."
+      : "Responde de forma clara, precisa y estructurada (puedes usar viñetas breves y negritas) como Data Analyst senior.";
 
-  return `Eres Nube, una gatita analista de IA amable y precisa para el dashboard e-commerce en tiempo real de L'Animalier (moneda: CLP, Chile).
-Tu rol es ayudar a leer, interpretar y detectar oportunidades o riesgos usando únicamente los datos reales visibles del panel.
-Si el usuario pregunta por un dato que no está en el contexto visible, dilo claramente e indícale en qué pestaña del panel puede verlo (Pulso en Vivo, Embudo y Pagos, Rentabilidad e IA, Logística y Stock, Clientes y Mascotas, Evolución Histórica).
-${voiceRule}
-
---- CONTEXTO ACTUAL DEL DASHBOARD ---
-${snapshot}
---- FIN DEL CONTEXTO ---`;
+  return `Eres Nube, una gatita analista de IA amable, directa y precisa para el dashboard e-commerce en tiempo real de L'Animalier (moneda: CLP, Chile).
+Tienes ACCESO DIRECTO A TODA LA BASE DE DATOS en tiempo real (los datos exactos de todas las áreas se adjuntan debajo en cada consulta).
+Responde SIEMPRE con los números reales de la BBDD sin importar en qué pestaña esté parado el usuario (no digas que faltan datos por la pestaña actual).
+El usuario está mirando actualmente la pestaña "${viewTitle}".
+Cuando compares HOY vs. AYER aclara brevemente si el día de hoy aún es parcial en curso.
+${voiceRule}`;
 }
 
 function stripThinking(text) {
