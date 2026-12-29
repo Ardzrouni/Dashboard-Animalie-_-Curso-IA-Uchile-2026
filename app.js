@@ -138,14 +138,42 @@ function makeSparkline(id, values, colorVar = "--accent") {
     },
   });
   charts.push(c);
+  return c;
 }
 
 function badgeHTML(type, icon, text) {
   return `<span class="badge badge-${type}"><i data-lucide="${icon}" style="width:12px;height:12px;"></i>${text}</span>`;
 }
 
-// ---------- VIEW 1: PULSO EN VIVO ----------
-async function renderPulso(container) {
+let pulsoMounted = false;
+let pulsoCharts = { flow: null, sp: [] };
+let lastPulsoKPI = {};
+let lastOrderIds = new Set();
+
+function flashValueIfChanged(el, key, newVal, formatted) {
+  if (!el) return;
+  const prev = lastPulsoKPI[key];
+  el.textContent = formatted;
+  if (prev !== undefined && prev !== newVal) {
+    const cls = newVal > prev ? "tick-up" : "tick-down";
+    el.classList.remove("tick-up", "tick-down");
+    void el.offsetWidth; // trigger reflow smoothly for subtle single pulse
+    el.classList.add(cls);
+  }
+  lastPulsoKPI[key] = newVal;
+}
+
+function setHTMLIfChanged(el, html) {
+  if (el && el.dataset.lastHtml !== html) {
+    el.innerHTML = html;
+    el.dataset.lastHtml = html;
+    return true;
+  }
+  return false;
+}
+
+// ---------- VIEW 1: PULSO EN VIVO (Zero-Flicker Calm Real-Time) ----------
+async function renderPulso(container, isPatch = false) {
   const data = await API.getPulsoData();
   const v = data.ventas;
 
@@ -222,154 +250,222 @@ async function renderPulso(container) {
     });
   }
 
-  container.innerHTML = `
-    <div class="kpi-row">
-      <div class="kpi-card">
-        <div class="kpi-label"><span>${cmpTitleRev}</span><i data-lucide="dollar-sign" style="width:14px;height:14px;"></i></div>
-        <div class="kpi-value">${fmtCLP(cmp.curr.ingresos)}</div>
-        <div class="kpi-delta-row">${cmpRevBadge}<span class="card-sub">${cmpNote}</span></div>
-        <div class="sparkline-wrap"><canvas id="sp1"></canvas></div>
+  // Mount DOM skeleton & Chart.js instances ONLY ONCE
+  if (!isPatch || !pulsoMounted || !document.getElementById("chPulsoFlow")) {
+    lastPulsoKPI = {};
+    lastOrderIds = new Set(v.slice(0, 10).map((r) => String(r.order_id || r.id)));
+    pulsoCharts = { flow: null, sp: [] };
+
+    container.innerHTML = `
+      <div class="kpi-row">
+        <div class="kpi-card">
+          <div class="kpi-label"><span id="pTitleRev">${cmpTitleRev}</span><i data-lucide="dollar-sign" style="width:14px;height:14px;"></i></div>
+          <div class="kpi-value" id="pValRev">—</div>
+          <div class="kpi-delta-row"><span id="pBadgeRev"></span><span class="card-sub" id="pNoteRev">${cmpNote}</span></div>
+          <div class="sparkline-wrap"><canvas id="sp1"></canvas></div>
+        </div>
+
+        <div class="kpi-card">
+          <div class="kpi-label"><span id="pTitleBuy">${cmpTitleBuy}</span><i data-lucide="shopping-bag" style="width:14px;height:14px;"></i></div>
+          <div class="kpi-value" id="pValBuy">—</div>
+          <div class="kpi-delta-row"><span id="pBadgeBuy"></span><span class="card-sub" id="pNoteBuy"></span></div>
+          <div class="sparkline-wrap"><canvas id="sp2"></canvas></div>
+        </div>
+
+        <div class="kpi-card">
+          <div class="kpi-label"><span>Ticket Promedio (AOV)</span><i data-lucide="receipt" style="width:14px;height:14px;"></i></div>
+          <div class="kpi-value" id="pValAov">—</div>
+          <div class="kpi-delta-row"><span id="pBadgeAov"></span><span class="card-sub">Ventana actual</span></div>
+          <div class="sparkline-wrap"><canvas id="sp3"></canvas></div>
+        </div>
+
+        <div class="kpi-card">
+          <div class="kpi-label"><span>Aprobación de Pagos</span><i data-lucide="shield-check" style="width:14px;height:14px;"></i></div>
+          <div class="kpi-value" id="pValPay">—</div>
+          <div class="kpi-delta-row"><span id="pBadgePay"></span><span class="card-sub" id="pNotePay"></span></div>
+          <div class="sparkline-wrap"><canvas id="sp4"></canvas></div>
+        </div>
+
+        <div class="kpi-card">
+          <div class="kpi-label"><span>Despachos a Tiempo</span><i data-lucide="truck" style="width:14px;height:14px;"></i></div>
+          <div class="kpi-value" id="pValSla">—</div>
+          <div class="kpi-delta-row"><span id="pBadgeSla"></span><span class="card-sub" id="pNoteSla"></span></div>
+          <div class="sparkline-wrap"><canvas id="sp5"></canvas></div>
+        </div>
       </div>
 
-      <div class="kpi-card">
-        <div class="kpi-label"><span>${cmpTitleBuy}</span><i data-lucide="shopping-bag" style="width:14px;height:14px;"></i></div>
-        <div class="kpi-value">${fmtNum(cmp.curr.compras)}</div>
-        <div class="kpi-delta-row">${cmpBuyBadge}<span class="card-sub">${fmtNum(data.ventasTotal)} hist.</span></div>
-        <div class="sparkline-wrap"><canvas id="sp2"></canvas></div>
+      <div class="grid-2-1">
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title"><i data-lucide="activity"></i>Flujo de Ingresos y Pedidos (Ventana Reciente)</div>
+            <span class="card-sub">Calm Real-Time · Actualización sin parpadeo</span>
+          </div>
+          <div class="chart-box"><canvas id="chPulsoFlow"></canvas></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title"><i data-lucide="bell-ring"></i>Alertas y Anomalías en Vivo</div>
+            <span class="card-sub">Detección automática</span>
+          </div>
+          <div class="alert-list" id="pAlertList"></div>
+        </div>
       </div>
 
-      <div class="kpi-card">
-        <div class="kpi-label"><span>Ticket Promedio (AOV)</span><i data-lucide="receipt" style="width:14px;height:14px;"></i></div>
-        <div class="kpi-value">${fmtCLP(aov)}</div>
-        <div class="kpi-delta-row">${badgeHTML("ok", "users", `${fmtPct(newRate)} nuevos`)}<span class="card-sub">Ventana actual</span></div>
-        <div class="sparkline-wrap"><canvas id="sp3"></canvas></div>
-      </div>
-
-      <div class="kpi-card">
-        <div class="kpi-label"><span>Aprobación de Pagos</span><i data-lucide="shield-check" style="width:14px;height:14px;"></i></div>
-        <div class="kpi-value">${fmtPct(tasaAprob)}</div>
-        <div class="kpi-delta-row">${badgeHTML(tasaAprob >= 88 ? "ok" : "warn", tasaAprob >= 88 ? "check" : "alert-triangle", tasaAprob >= 88 ? "Saludable" : "Revisar")}<span class="card-sub">${data.pagos.length} intentos</span></div>
-        <div class="sparkline-wrap"><canvas id="sp4"></canvas></div>
-      </div>
-
-      <div class="kpi-card">
-        <div class="kpi-label"><span>Despachos a Tiempo</span><i data-lucide="truck" style="width:14px;height:14px;"></i></div>
-        <div class="kpi-value">${fmtPct(slaPct)}</div>
-        <div class="kpi-delta-row">${badgeHTML(slaPct >= 90 ? "ok" : "warn", slaPct >= 90 ? "check" : "alert-triangle", slaPct >= 90 ? "En SLA" : "Bajo meta")}<span class="card-sub">${data.despachos.length} envíos</span></div>
-        <div class="sparkline-wrap"><canvas id="sp5"></canvas></div>
-      </div>
-    </div>
-
-    <div class="grid-2-1">
       <div class="card">
         <div class="card-head">
-          <div class="card-title"><i data-lucide="activity"></i>Flujo de Ingresos y Pedidos (Ventana Reciente)</div>
-          <span class="card-sub">Streaming en vivo (WebSocket + sync rápido)</span>
+          <div class="card-title"><i data-lucide="list"></i>Últimos Pedidos en Tiempo Real</div>
+          <span class="card-sub">Las órdenes nuevas se destacan suavemente</span>
         </div>
-        <div class="chart-box"><canvas id="chPulsoFlow"></canvas></div>
-      </div>
-
-      <div class="card">
-        <div class="card-head">
-          <div class="card-title"><i data-lucide="bell-ring"></i>Alertas y Anomalías en Vivo</div>
-          <span class="card-sub">Detección automática</span>
-        </div>
-        <div class="alert-list">
-          ${alerts
-            .map(
-              (a) => `
-            <div class="alert-item ${a.level}">
-              <div class="alert-icon"><i data-lucide="${a.icon}"></i></div>
-              <div>
-                <div class="alert-title">${a.title}</div>
-                <div class="alert-desc">${a.desc}</div>
-              </div>
-            </div>`
-            )
-            .join("")}
-        </div>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="card-head">
-        <div class="card-title"><i data-lucide="list"></i>Últimos Pedidos en Tiempo Real</div>
-        <span class="card-sub">Mostrando los 10 más recientes</span>
-      </div>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Hora</th>
-              <th>Orden</th>
-              <th>Región</th>
-              <th>Canal / Disp.</th>
-              <th>Fuente</th>
-              <th>Medio Pago</th>
-              <th>Estado</th>
-              <th class="text-right">Total</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${v
-              .slice(0, 10)
-              .map(
-                (r) => `
+        <div class="table-wrap">
+          <table>
+            <thead>
               <tr>
-                <td class="mono">${fmtTime(r.ocurrido_en)}</td>
-                <td class="mono">${r.order_id || r.id}</td>
-                <td>${r.region || "—"}</td>
-                <td>${r.canal || "—"} / ${r.dispositivo || "—"}</td>
-                <td>${r.fuente || "—"}</td>
-                <td>${r.medio_pago || "—"}</td>
-                <td>${badgeHTML(r.estado === "cancelled" ? "crit" : "ok", r.estado === "cancelled" ? "x-circle" : "check-circle-2", r.estado || "ok")}</td>
-                <td class="text-right mono">${fmtCLP(r.total)}</td>
-              </tr>`
-              )
-              .join("")}
-          </tbody>
-        </table>
+                <th>Hora</th>
+                <th>Orden</th>
+                <th>Región</th>
+                <th>Canal / Disp.</th>
+                <th>Fuente</th>
+                <th>Medio Pago</th>
+                <th>Estado</th>
+                <th class="text-right">Total</th>
+              </tr>
+            </thead>
+            <tbody id="pOrdersBody"></tbody>
+          </table>
+        </div>
       </div>
-    </div>
-  `;
+    `;
 
-  makeSparkline("sp1", revSeries, "--accent");
-  makeSparkline("sp2", countSeries, "--accent-2");
-  makeSparkline("sp3", revSeries.map((r, i) => (countSeries[i] ? r / countSeries[i] : 0)), "--ok");
-  makeSparkline("sp4", [90, 88, 92, 91, tasaAprob], tasaAprob >= 88 ? "--ok" : "--warn");
-  makeSparkline("sp5", [94, 92, 93, 91, slaPct], slaPct >= 90 ? "--ok" : "--warn");
+    pulsoCharts.sp = [
+      makeSparkline("sp1", revSeries, "--accent"),
+      makeSparkline("sp2", countSeries, "--accent-2"),
+      makeSparkline("sp3", revSeries.map((r, i) => (countSeries[i] ? r / countSeries[i] : 0)), "--ok"),
+      makeSparkline("sp4", [90, 88, 92, 91, tasaAprob], tasaAprob >= 88 ? "--ok" : "--warn"),
+      makeSparkline("sp5", [94, 92, 93, 91, slaPct], slaPct >= 90 ? "--ok" : "--warn"),
+    ];
 
-  makeChart(document.getElementById("chPulsoFlow"), {
-    type: "line",
-    data: {
-      labels,
-      datasets: [
-        {
-          label: "Ingresos (CLP)",
-          data: revSeries,
-          borderColor: getThemeColor("--accent"),
-          backgroundColor: "rgba(20, 184, 166, 0.12)",
-          fill: true,
-          tension: 0.35,
-          yAxisID: "y",
-        },
-        {
-          label: "Pedidos",
-          data: countSeries,
-          borderColor: getThemeColor("--accent-2"),
-          borderDash: [4, 4],
-          tension: 0.35,
-          yAxisID: "y1",
-        },
-      ],
-    },
-    options: {
-      scales: {
-        y: { position: "left" },
-        y1: { position: "right", grid: { display: false } },
+    pulsoCharts.flow = makeChart(document.getElementById("chPulsoFlow"), {
+      type: "line",
+      data: {
+        labels,
+        datasets: [
+          {
+            label: "Ingresos (CLP)",
+            data: revSeries,
+            borderColor: getThemeColor("--accent"),
+            backgroundColor: "rgba(20, 184, 166, 0.12)",
+            fill: true,
+            tension: 0.35,
+            yAxisID: "y",
+          },
+          {
+            label: "Pedidos",
+            data: countSeries,
+            borderColor: getThemeColor("--accent-2"),
+            borderDash: [4, 4],
+            tension: 0.35,
+            yAxisID: "y1",
+          },
+        ],
       },
-    },
+      options: {
+        scales: {
+          y: { position: "left" },
+          y1: { position: "right", grid: { display: false } },
+        },
+      },
+    });
+
+    pulsoMounted = true;
+  }
+
+  // SURGICAL IN-PLACE PATCH (Zero DOM destruction, Zero chart recreate, Zero flicker!)
+  const tRev = document.getElementById("pTitleRev");
+  const tBuy = document.getElementById("pTitleBuy");
+  if (tRev) tRev.textContent = cmpTitleRev;
+  if (tBuy) tBuy.textContent = cmpTitleBuy;
+  const nRev = document.getElementById("pNoteRev");
+  const nBuy = document.getElementById("pNoteBuy");
+  if (nRev) nRev.textContent = cmpNote;
+  if (nBuy) nBuy.textContent = `${fmtNum(data.ventasTotal)} hist.`;
+  const nPay = document.getElementById("pNotePay");
+  const nSla = document.getElementById("pNoteSla");
+  if (nPay) nPay.textContent = `${data.pagos.length} intentos`;
+  if (nSla) nSla.textContent = `${data.despachos.length} envíos`;
+
+  flashValueIfChanged(document.getElementById("pValRev"), "rev", cmp.curr.ingresos, fmtCLP(cmp.curr.ingresos));
+  flashValueIfChanged(document.getElementById("pValBuy"), "buy", cmp.curr.compras, fmtNum(cmp.curr.compras));
+  flashValueIfChanged(document.getElementById("pValAov"), "aov", Math.round(aov), fmtCLP(aov));
+  flashValueIfChanged(document.getElementById("pValPay"), "pay", Number(tasaAprob.toFixed(1)), fmtPct(tasaAprob));
+  flashValueIfChanged(document.getElementById("pValSla"), "sla", Number(slaPct.toFixed(1)), fmtPct(slaPct));
+
+  let iconsDirty = false;
+  if (setHTMLIfChanged(document.getElementById("pBadgeRev"), cmpRevBadge)) iconsDirty = true;
+  if (setHTMLIfChanged(document.getElementById("pBadgeBuy"), cmpBuyBadge)) iconsDirty = true;
+  if (setHTMLIfChanged(document.getElementById("pBadgeAov"), badgeHTML("ok", "users", `${fmtPct(newRate)} nuevos`))) iconsDirty = true;
+  if (setHTMLIfChanged(document.getElementById("pBadgePay"), badgeHTML(tasaAprob >= 88 ? "ok" : "warn", tasaAprob >= 88 ? "check" : "alert-triangle", tasaAprob >= 88 ? "Saludable" : "Revisar"))) iconsDirty = true;
+  if (setHTMLIfChanged(document.getElementById("pBadgeSla"), badgeHTML(slaPct >= 90 ? "ok" : "warn", slaPct >= 90 ? "check" : "alert-triangle", slaPct >= 90 ? "En SLA" : "Bajo meta"))) iconsDirty = true;
+
+  const alertHtml = alerts
+    .map(
+      (a) => `
+      <div class="alert-item ${a.level}">
+        <div class="alert-icon"><i data-lucide="${a.icon}"></i></div>
+        <div>
+          <div class="alert-title">${a.title}</div>
+          <div class="alert-desc">${a.desc}</div>
+        </div>
+      </div>`
+    )
+    .join("");
+  if (setHTMLIfChanged(document.getElementById("pAlertList"), alertHtml)) iconsDirty = true;
+
+  const top10 = v.slice(0, 10);
+  const currentIds = new Set(top10.map((r) => String(r.order_id || r.id)));
+  const ordersHtml = top10
+    .map((r) => {
+      const id = String(r.order_id || r.id);
+      const isNew = isPatch && !lastOrderIds.has(id);
+      return `
+        <tr class="${isNew ? "row-new" : ""}">
+          <td class="mono">${fmtTime(r.ocurrido_en)}</td>
+          <td class="mono">${id}</td>
+          <td>${r.region || "—"}</td>
+          <td>${r.canal || "—"} / ${r.dispositivo || "—"}</td>
+          <td>${r.fuente || "—"}</td>
+          <td>${r.medio_pago || "—"}</td>
+          <td>${badgeHTML(r.estado === "cancelled" ? "crit" : "ok", r.estado === "cancelled" ? "x-circle" : "check-circle-2", r.estado || "ok")}</td>
+          <td class="text-right mono">${fmtCLP(r.total)}</td>
+        </tr>`;
+    })
+    .join("");
+  if (setHTMLIfChanged(document.getElementById("pOrdersBody"), ordersHtml)) iconsDirty = true;
+  lastOrderIds = currentIds;
+
+  // Update charts smoothly in-place with NO animation flicker
+  if (pulsoCharts.flow) {
+    pulsoCharts.flow.data.labels = labels;
+    pulsoCharts.flow.data.datasets[0].data = revSeries;
+    pulsoCharts.flow.data.datasets[1].data = countSeries;
+    pulsoCharts.flow.update("none");
+  }
+  const spDatasets = [
+    revSeries,
+    countSeries,
+    revSeries.map((r, i) => (countSeries[i] ? r / countSeries[i] : 0)),
+    [90, 88, 92, 91, tasaAprob],
+    [94, 92, 93, 91, slaPct],
+  ];
+  pulsoCharts.sp.forEach((sp, i) => {
+    if (sp && spDatasets[i]) {
+      sp.data.labels = spDatasets[i].map((_, idx) => idx);
+      sp.data.datasets[0].data = spDatasets[i];
+      sp.update("none");
+    }
   });
+
+  if (iconsDirty && window.lucide) lucide.createIcons();
 }
 
 // ---------- VIEW 2: EMBUDO, CARRITOS Y PAGOS ----------
@@ -1124,21 +1220,26 @@ async function loadCurrentView(isAuto = false) {
     setLiveState("loading", "Sincronizando...");
   }
   try {
-    clearCharts();
+    const isPatchPulso = isAuto && currentView === "pulso" && pulsoMounted;
+    if (!isPatchPulso) {
+      clearCharts();
+      pulsoMounted = false;
+    }
+
     const sim = await API.getSimulacion().catch(() => null);
     if (sim) {
       document.getElementById("simChip").textContent = `Simulación: ritmo ${sim.ritmo}`;
     }
 
-    if (currentView === "pulso") await renderPulso(container);
+    if (currentView === "pulso") await renderPulso(container, isPatchPulso);
     else if (currentView === "embudo") await renderEmbudo(container);
     else if (currentView === "rentabilidad") await renderRentabilidad(container);
     else if (currentView === "operacion") await renderOperacion(container);
     else if (currentView === "clientes") await renderClientes(container);
     else if (currentView === "historico") await renderHistorico(container);
 
-    if (window.lucide) lucide.createIcons();
-    if (isAuto) window.scrollTo({ top: prevScroll, behavior: "instant" });
+    if (!isPatchPulso && window.lucide) lucide.createIcons();
+    if (isAuto && !isPatchPulso) window.scrollTo({ top: prevScroll, behavior: "instant" });
     setLiveState("live", rtConnected ? "Realtime WS" : "En vivo");
     document.getElementById("lastSync").textContent =
       `Sync: ${new Date().toLocaleTimeString("es-CL")}`;
@@ -1163,10 +1264,11 @@ async function loadCurrentView(isAuto = false) {
 
 function scheduleRealtimeRefresh() {
   if (rtDebounce) return;
+  // Calm Real-Time: coalesce high-frequency DB bursts into a smooth 1.2s update
   rtDebounce = setTimeout(() => {
     rtDebounce = null;
     loadCurrentView(true);
-  }, 350);
+  }, 1200);
 }
 
 function initRealtimeSubscription() {
@@ -1251,7 +1353,8 @@ document.addEventListener("DOMContentLoaded", () => {
       icon.setAttribute("data-lucide", next === "dark" ? "sun" : "moon");
       if (window.lucide) lucide.createIcons();
     }
-    loadCurrentView(true);
+    pulsoMounted = false;
+    loadCurrentView(false);
   });
 
   if (window.lucide) lucide.createIcons();
