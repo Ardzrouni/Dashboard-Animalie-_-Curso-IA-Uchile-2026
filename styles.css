@@ -420,10 +420,42 @@ code {
 
 .kpi-value {
   font-family: "JetBrains Mono", monospace;
+  font-variant-numeric: tabular-nums;
   font-size: var(--kpi-val);
   font-weight: 700;
   letter-spacing: -0.03em;
   color: var(--text);
+  border-radius: 6px;
+  transition: color 0.35s ease, background-color 0.6s ease;
+}
+
+.kpi-value.tick-up {
+  color: var(--ok);
+  animation: valueGlowOk 0.9s ease-out;
+}
+
+.kpi-value.tick-down {
+  color: var(--crit);
+  animation: valueGlowCrit 0.9s ease-out;
+}
+
+@keyframes valueGlowOk {
+  0% { background-color: var(--ok-bg); }
+  100% { background-color: transparent; }
+}
+
+@keyframes valueGlowCrit {
+  0% { background-color: var(--crit-bg); }
+  100% { background-color: transparent; }
+}
+
+tr.row-new td {
+  animation: rowEnter 0.9s ease-out;
+}
+
+@keyframes rowEnter {
+  0% { background-color: var(--accent-bg); }
+  100% { background-color: transparent; }
 }
 
 .kpi-delta-row {
@@ -555,6 +587,7 @@ tr:hover td {
 
 .mono {
   font-family: "JetBrains Mono", monospace;
+  font-variant-numeric: tabular-nums;
 }
 
 .text-right {
