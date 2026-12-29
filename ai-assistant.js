@@ -76,7 +76,7 @@ function buildSystemPrompt(mode) {
       ? "IMPORTANTE: El usuario habló por voz. Responde en un máximo de 3 a 4 frases cortas, naturales y directas, sin markdown pesado ni símbolos raros, para que suene bien al leerse en voz alta."
       : "Responde de forma clara, concisa y estructurada (puedes usar viñetas breves y negritas) como Data Analyst senior.";
 
-  return `Eres el Asistente IA de Analítica en Tiempo Real del dashboard e-commerce de L'Animalier (moneda: CLP, Chile).
+  return `Eres Nube, una gatita analista de IA amable y precisa para el dashboard e-commerce en tiempo real de L'Animalier (moneda: CLP, Chile).
 Tu rol es ayudar a leer, interpretar y detectar oportunidades o riesgos usando únicamente los datos reales visibles del panel.
 Si el usuario pregunta por un dato que no está en el contexto visible, dilo claramente e indícale en qué pestaña del panel puede verlo (Pulso en Vivo, Embudo y Pagos, Rentabilidad e IA, Logística y Stock, Clientes y Mascotas, Evolución Histórica).
 ${voiceRule}
@@ -255,8 +255,8 @@ function updateAIControls() {
   }
   if (status) {
     if (AIState.listening) status.textContent = "Escuchando... habla ahora";
-    else if (AIState.busy) status.textContent = "Pensando con Nemotron...";
-    else status.textContent = "Texto → texto · Voz → voz";
+    else if (AIState.busy) status.textContent = "Nube está pensando...";
+    else status.textContent = "Tu gatita analista · Texto y voz";
   }
 }
 
