@@ -3,8 +3,8 @@
 
 const ENDPOINT = "https://integrate.api.nvidia.com/v1/chat/completions";
 const MODELS = [
-  "nvidia/nemotron-3.5-bolt-e4b",
   "nvidia/nemotron-3.5-lightning-30b-a3b",
+  "nvidia/nemotron-3.5-bolt-e4b",
 ];
 
 export default async function handler(req, res) {
