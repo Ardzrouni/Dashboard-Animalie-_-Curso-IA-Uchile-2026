@@ -12,6 +12,9 @@ const AIState = {
   speaking: false,
   history: [],
   recognition: null,
+  voiceTimer: null,
+  voiceFinal: "",
+  voiceInterim: "",
 };
 
 function getDashboardSnapshot() {
@@ -257,6 +260,28 @@ function updateAIControls() {
   }
 }
 
+function finalizeVoiceCapture() {
+  clearTimeout(AIState.voiceTimer);
+  AIState.voiceTimer = null;
+
+  const fullText = `${AIState.voiceFinal} ${AIState.voiceInterim}`.replace(/\s+/g, " ").trim();
+  const input = document.getElementById("aiInput");
+  if (input) input.value = "";
+
+  AIState.voiceFinal = "";
+  AIState.voiceInterim = "";
+
+  if (AIState.recognition) {
+    try { AIState.recognition.stop(); } catch (_) {}
+  }
+  AIState.listening = false;
+  updateAIControls();
+
+  if (fullText) {
+    sendToAI(fullText, "voice");
+  }
+}
+
 function toggleVoiceInput() {
   const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SpeechRec) {
@@ -265,14 +290,18 @@ function toggleVoiceInput() {
   }
 
   if (AIState.listening && AIState.recognition) {
-    AIState.recognition.stop();
+    finalizeVoiceCapture();
     return;
   }
 
   stopSpeaking();
+  AIState.voiceFinal = "";
+  AIState.voiceInterim = "";
+
   const rec = new SpeechRec();
   rec.lang = "es-CL";
-  rec.interimResults = false;
+  rec.continuous = true;
+  rec.interimResults = true;
   rec.maxAlternatives = 1;
   AIState.recognition = rec;
 
@@ -282,14 +311,27 @@ function toggleVoiceInput() {
   };
 
   rec.onresult = (event) => {
-    const transcript = event.results?.[0]?.[0]?.transcript || "";
-    if (transcript.trim()) {
-      sendToAI(transcript, "voice");
+    let finalChunk = "";
+    let interimChunk = "";
+    for (let i = event.resultIndex; i < event.results.length; i++) {
+      const piece = event.results[i][0]?.transcript || "";
+      if (event.results[i].isFinal) finalChunk += piece + " ";
+      else interimChunk += piece;
     }
+    if (finalChunk) AIState.voiceFinal += finalChunk;
+    AIState.voiceInterim = interimChunk;
+
+    const preview = `${AIState.voiceFinal} ${AIState.voiceInterim}`.replace(/\s+/g, " ").trim();
+    const input = document.getElementById("aiInput");
+    if (input) input.value = preview;
+
+    clearTimeout(AIState.voiceTimer);
+    AIState.voiceTimer = setTimeout(() => finalizeVoiceCapture(), 1800);
   };
 
   rec.onerror = (event) => {
     console.warn("Speech error:", event.error);
+    clearTimeout(AIState.voiceTimer);
     AIState.listening = false;
     updateAIControls();
     if (event.error !== "no-speech" && event.error !== "aborted") {
@@ -298,6 +340,11 @@ function toggleVoiceInput() {
   };
 
   rec.onend = () => {
+    const hasText = `${AIState.voiceFinal} ${AIState.voiceInterim}`.trim().length > 0;
+    if (hasText && AIState.listening) {
+      finalizeVoiceCapture();
+      return;
+    }
     AIState.listening = false;
     updateAIControls();
   };
