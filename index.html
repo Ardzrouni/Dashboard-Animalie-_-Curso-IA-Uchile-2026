@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark" data-density="comfortable">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>L'Animalier · Centro de Mando en Tiempo Real</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">L</div>
+        <div class="brand-text">
+          <div class="brand-name">L'Animalier</div>
+          <div class="brand-sub">Analítica E-commerce · Tiempo Real</div>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" id="navTabs" role="tablist" aria-label="Vistas del dashboard">
+        <button class="nav-tab active" data-view="pulso" role="tab" aria-selected="true">
+          <i data-lucide="activity"></i>
+          <span>Pulso en Vivo</span>
+        </button>
+        <button class="nav-tab" data-view="embudo" role="tab" aria-selected="false">
+          <i data-lucide="filter"></i>
+          <span>Embudo y Pagos</span>
+        </button>
+        <button class="nav-tab" data-view="rentabilidad" role="tab" aria-selected="false">
+          <i data-lucide="trending-up"></i>
+          <span>Rentabilidad e IA</span>
+        </button>
+        <button class="nav-tab" data-view="operacion" role="tab" aria-selected="false">
+          <i data-lucide="truck"></i>
+          <span>Logística y Stock</span>
+        </button>
+        <button class="nav-tab" data-view="clientes" role="tab" aria-selected="false">
+          <i data-lucide="heart"></i>
+          <span>Clientes y Mascotas</span>
+        </button>
+        <button class="nav-tab" data-view="historico" role="tab" aria-selected="false">
+          <i data-lucide="calendar-range"></i>
+          <span>Evolución Histórica</span>
+        </button>
+      </nav>
+
+      <div class="topbar-actions">
+        <div class="live-pill" id="livePill" title="Estado de conexión con la BBDD">
+          <span class="live-dot" id="liveDot"></span>
+          <span id="liveLabel">Conectando...</span>
+        </div>
+
+        <button class="icon-btn" id="btnRefresh" title="Actualizar ahora" aria-label="Actualizar ahora">
+          <i data-lucide="refresh-cw"></i>
+        </button>
+
+        <button class="icon-btn" id="btnDensity" title="Cambiar densidad (Cómoda / Compacta)" aria-label="Cambiar densidad">
+          <i data-lucide="rows-3"></i>
+        </button>
+
+        <button class="icon-btn" id="btnTheme" title="Cambiar tema (Oscuro / Claro)" aria-label="Cambiar tema">
+          <i data-lucide="sun"></i>
+        </button>
+      </div>
+    </header>
+
+    <!-- View Question Banner -->
+    <div class="view-header">
+      <div>
+        <h1 class="view-title" id="viewTitle">Pulso en Vivo</h1>
+        <p class="view-question" id="viewQuestion">¿Está saludable el negocio ahora mismo?</p>
+      </div>
+      <div class="view-meta">
+        <div class="compare-toggle" id="compareToggle" role="group" aria-label="Comparativa temporal">
+          <button class="cmp-btn active" data-cmp="dod">Hoy vs. Ayer</button>
+          <button class="cmp-btn" data-cmp="wow">7d vs. 7d ant.</button>
+        </div>
+        <span class="meta-chip" id="lastSync">Última sincronización: —</span>
+        <span class="meta-chip meta-chip-accent" id="simChip">Simulación: —</span>
+      </div>
+    </div>
+
+    <!-- Main Content Container -->
+    <main class="content" id="viewContent">
+      <!-- Dynamic view content rendered by app.js -->
+      <div class="loading-skeleton">
+        <div class="skel-kpi-row">
+          <div class="skel-card"></div>
+          <div class="skel-card"></div>
+          <div class="skel-card"></div>
+          <div class="skel-card"></div>
+          <div class="skel-card"></div>
+        </div>
+        <div class="skel-grid">
+          <div class="skel-chart"></div>
+          <div class="skel-side"></div>
+        </div>
+      </div>
+    </main>
+
+    <footer class="footer">
+      <span>Fuente: <code>db.lanimalier.cl</code> (solo lectura) · Moneda: CLP</span>
+      <span>Diseño Calm Real-Time · Actualización automática cada 15s (throttled)</span>
+    </footer>
+  </div>
+
+  <!-- AI Assistant Floating Button & Drawer -->
+  <button class="ai-fab" id="aiFab" title="Abrir Asistente IA" aria-label="Abrir Asistente IA">
+    <i data-lucide="sparkles"></i>
+    <span>Asistente IA</span>
+  </button>
+
+  <aside class="ai-drawer" id="aiDrawer" aria-label="Chat del Asistente IA">
+    <div class="ai-header">
+      <div class="ai-header-info">
+        <div class="ai-avatar"><i data-lucide="sparkles"></i></div>
+        <div>
+          <div class="ai-title">Copiloto L'Animalier</div>
+          <div class="ai-sub" id="aiStatusText">Texto → texto · Voz → voz</div>
+        </div>
+      </div>
+      <div class="ai-header-actions">
+        <button class="icon-btn" id="aiStopVoice" title="Silenciar voz" aria-label="Silenciar voz" hidden>
+          <i data-lucide="volume-x"></i>
+        </button>
+        <button class="icon-btn" id="aiCloseBtn" title="Cerrar asistente" aria-label="Cerrar asistente">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+    </div>
+
+    <div class="ai-messages" id="aiMessages">
+      <div class="ai-msg ai-msg-assistant">
+        <div class="ai-bubble">
+          Hola 👋 Soy tu analista IA conectado a la vista actual del panel.<br>
+          Puedes <strong>escribirme</strong> (respondo en texto) o usar el <strong>micrófono</strong> (te respondo por voz).
+        </div>
+      </div>
+    </div>
+
+    <div class="ai-quick-chips" id="aiQuickChips">
+      <button class="ai-chip" data-prompt="Resume los puntos clave de esta vista en 3 viñetas.">Resumir vista</button>
+      <button class="ai-chip" data-prompt="¿Hay alguna alerta o anomalía que requiera acción inmediata?">Revisar alertas</button>
+      <button class="ai-chip" data-prompt="¿Cómo interpretas el rendimiento mostrado en los KPIs actuales?">Interpretar KPIs</button>
+    </div>
+
+    <form class="ai-input-bar" id="aiForm">
+      <button type="button" class="ai-mic-btn" id="aiMicBtn" title="Hablar por voz" aria-label="Hablar por voz">
+        <i data-lucide="mic"></i>
+      </button>
+      <input
+        type="text"
+        id="aiInput"
+        class="ai-input"
+        placeholder="Pregunta sobre los datos del panel..."
+        autocomplete="off"
+      />
+      <button type="submit" class="ai-send-btn" id="aiSendBtn" title="Enviar" aria-label="Enviar">
+        <i data-lucide="send"></i>
+      </button>
+    </form>
+  </aside>
+
+  <script src="api.js"></script>
+  <script src="app.js"></script>
+  <script src="ai-assistant.js"></script>
+</body>
+</html>
