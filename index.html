@@ -111,19 +111,30 @@
     </footer>
   </div>
 
-  <!-- AI Assistant Floating Button & Drawer -->
-  <button class="ai-fab" id="aiFab" title="Abrir Asistente IA" aria-label="Abrir Asistente IA">
-    <i data-lucide="cat"></i>
-    <span>Asistente IA</span>
+  <!-- Nube AI Assistant Floating Cloud Button & Drawer -->
+  <button class="ai-fab ai-fab-cloud" id="aiFab" title="Hablar con Nube" aria-label="Hablar con Nube">
+    <svg class="cloud-bg" viewBox="0 0 180 100" aria-hidden="true">
+      <defs>
+        <linearGradient id="nubeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="var(--accent)" />
+          <stop offset="100%" stop-color="var(--accent-2)" />
+        </linearGradient>
+      </defs>
+      <path d="M46 86h88c22 0 38-14 38-32 0-16-12-29-28-31-5-13-18-22-33-22-14 0-26 8-32 19-3-1-7-2-11-2-14 0-26 9-30 22C21 43 8 56 8 72c0 8 7 14 16 14h22z" fill="url(#nubeGrad)" />
+    </svg>
+    <span class="ai-fab-content">
+      <i data-lucide="cat"></i>
+      <span>Nube</span>
+    </span>
   </button>
 
-  <aside class="ai-drawer" id="aiDrawer" aria-label="Chat del Asistente IA">
+  <aside class="ai-drawer" id="aiDrawer" aria-label="Chat de Nube">
     <div class="ai-header">
       <div class="ai-header-info">
         <div class="ai-avatar"><i data-lucide="cat"></i></div>
         <div>
-          <div class="ai-title">Copiloto L'Animalier</div>
-          <div class="ai-sub" id="aiStatusText">Texto → texto · Voz → voz</div>
+          <div class="ai-title">Nube</div>
+          <div class="ai-sub" id="aiStatusText">Tu gatita analista · Texto y voz</div>
         </div>
       </div>
       <div class="ai-header-actions">
@@ -139,7 +150,7 @@
     <div class="ai-messages" id="aiMessages">
       <div class="ai-msg ai-msg-assistant">
         <div class="ai-bubble">
-          Hola 👋 Soy tu analista IA conectado a la vista actual del panel.<br>
+          ¡Miau! Soy <strong>Nube</strong>, tu gatita analista conectada en vivo al panel.<br>
           Puedes <strong>escribirme</strong> (respondo en texto) o usar el <strong>micrófono</strong> (te respondo por voz).
         </div>
       </div>
