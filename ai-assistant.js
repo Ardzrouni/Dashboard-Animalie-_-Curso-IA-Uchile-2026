@@ -363,6 +363,57 @@ function toggleAIDrawer(forceState) {
   }
 }
 
+function playCatMeow() {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+
+    // Gentle cat meow using dual oscillators + resonant formant filter
+    const osc1 = ctx.createOscillator();
+    const osc2 = ctx.createOscillator();
+    const filter = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+
+    osc1.type = "triangle";
+    osc2.type = "sine";
+
+    // Pitch contour: "m-i-a-u" (rising gently then falling)
+    osc1.frequency.setValueAtTime(420, now);
+    osc1.frequency.exponentialRampToValueAtTime(760, now + 0.14);
+    osc1.frequency.exponentialRampToValueAtTime(520, now + 0.36);
+    osc1.frequency.exponentialRampToValueAtTime(340, now + 0.56);
+
+    osc2.frequency.setValueAtTime(840, now);
+    osc2.frequency.exponentialRampToValueAtTime(1420, now + 0.14);
+    osc2.frequency.exponentialRampToValueAtTime(980, now + 0.36);
+    osc2.frequency.exponentialRampToValueAtTime(640, now + 0.56);
+
+    filter.type = "bandpass";
+    filter.Q.setValueAtTime(3.2, now);
+    filter.frequency.setValueAtTime(900, now);
+    filter.frequency.exponentialRampToValueAtTime(1850, now + 0.15);
+    filter.frequency.exponentialRampToValueAtTime(1000, now + 0.55);
+
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.exponentialRampToValueAtTime(0.18, now + 0.08);
+    gain.gain.exponentialRampToValueAtTime(0.14, now + 0.3);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.58);
+
+    osc1.connect(filter);
+    osc2.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+
+    osc1.start(now);
+    osc2.start(now);
+    osc1.stop(now + 0.6);
+    osc2.stop(now + 0.6);
+    osc1.onended = () => ctx.close().catch(() => {});
+  } catch (_) {}
+}
+
 function initAIAssistant() {
   const fab = document.getElementById("aiFab");
   const closeBtn = document.getElementById("aiCloseBtn");
@@ -372,7 +423,10 @@ function initAIAssistant() {
   const stopVoiceBtn = document.getElementById("aiStopVoice");
   const chips = document.getElementById("aiQuickChips");
 
-  fab?.addEventListener("click", () => toggleAIDrawer(true));
+  fab?.addEventListener("click", () => {
+    playCatMeow();
+    toggleAIDrawer(true);
+  });
   closeBtn?.addEventListener("click", () => {
     stopSpeaking();
     toggleAIDrawer(false);
